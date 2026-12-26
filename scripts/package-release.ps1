@@ -136,12 +136,11 @@ $packageCreated = $false
 New-Item -ItemType Directory -Path $stageRoot -Force | Out-Null
 try {
     foreach ($item in Get-ChildItem -LiteralPath $extensionRoot -Force) {
+        if ($item.Name -in @('.vscode-test', '.vscode-test-web', 'node_modules', 'coverage', 'bin', 'release-manifest.json')) { continue }
         Copy-Item -LiteralPath $item.FullName -Destination $stageRoot -Recurse -Force
     }
     $binDirectory = Split-Path -Parent $cliPath
     New-Item -ItemType Directory -Path $binDirectory -Force | Out-Null
-    # Drop local development builds so each VSIX carries only its target CLI.
-    Get-ChildItem -LiteralPath $binDirectory -Force | Remove-Item -Recurse -Force
 
     $oldGoos = $env:GOOS
     $oldGoarch = $env:GOARCH
@@ -192,30 +191,20 @@ try {
     $goCanonical = (($goFileRecords | ForEach-Object { "$($_.path) $($_.sha256)" }) -join "`n") + "`n"
     $goSourceSha256 = Get-BytesSha256 ([System.Text.Encoding]::UTF8.GetBytes($goCanonical))
 
-    $packageFiles = @(
-        Get-ChildItem -LiteralPath $stageRoot -Recurse -File -Force |
-            Where-Object {
-                $relative = (Get-RelativePath $stageRoot $_.FullName).ToLowerInvariant()
-                $relative -ne '.vscodeignore' -and
-                $relative -ne 'release-manifest.json' -and
-                -not $relative.StartsWith('test/') -and
-                -not $relative.StartsWith('node_modules/') -and
-                -not $relative.StartsWith('coverage/') -and
-                $relative -ne 'package-lock.json' -and
-                $relative -ne '.ds_store' -and
-                $relative -ne 'error-analysis.md' -and
-                $relative -ne 'test-errors.log' -and
-                $relative -ne 'src/extension-part1.txt' -and
-                -not $relative.EndsWith('.backup') -and
-                -not $relative.EndsWith('.phase1') -and
-                -not $relative.EndsWith('.vsix')
-            } |
-            Sort-Object { Get-RelativePath $stageRoot $_.FullName }
-    )
-    $fileRecords = @($packageFiles | ForEach-Object {
+    # Let the pinned packager apply .vscodeignore and its built-in exclusions.
+    # List before writing the manifest so it never hashes itself.
+    Push-Location $stageRoot
+    try {
+        $packageFiles = @(& node $vsceEntry ls)
+        if ($LASTEXITCODE -ne 0 -or !$packageFiles.Count) { throw 'Unable to list VSIX contents.' }
+    }
+    finally {
+        Pop-Location
+    }
+    $fileRecords = @($packageFiles | Sort-Object | ForEach-Object {
         [pscustomobject]@{
-            path = (Get-RelativePath $stageRoot $_.FullName).ToLowerInvariant()
-            sha256 = (Get-Sha256 $_.FullName)
+            path = $_.Replace('\', '/').ToLowerInvariant()
+            sha256 = (Get-Sha256 (Join-Path $stageRoot $_))
         }
     })
 

@@ -1,6 +1,6 @@
 'use strict';
 // Launches a real VS Code with the development extension against a disposable
-// Go fixture and runs scripts/vscode-integration.cjs inside the extension host.
+// Go fixture. Each scenario gets its own workspace, profile and private state.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -12,23 +12,34 @@ const { runTests } = testElectron;
 async function main() {
   const repo = path.resolve(__dirname, '..');
   const extensionDevelopmentPath = path.join(repo, 'extension');
-  const extensionTestsPath = path.join(__dirname, 'vscode-integration.cjs');
   const binary = path.join(extensionDevelopmentPath, 'bin', process.platform === 'win32' ? 'intentlens.exe' : 'intentlens');
   if (!fs.existsSync(binary)) throw new Error(`CLI not built: ${binary}`);
 
+  const standard = await runTrusted(extensionDevelopmentPath, 'vscode-integration.cjs');
+  assert.equal(standard.exercise_execution, false);
+  await runTrusted(extensionDevelopmentPath, 'vscode-rounds-integration.cjs');
+  await runUntrusted(extensionDevelopmentPath);
+}
+
+async function runTrusted(extensionDevelopmentPath, testFile) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'intentlens-vscode-it-'));
   const workspace = path.join(temp, 'workspace');
   const configHome = path.join(temp, 'config'); // isolates IntentLens private state (os.UserConfigDir)
   fs.mkdirSync(workspace, { recursive: true });
   fs.mkdirSync(configHome, { recursive: true });
   fs.writeFileSync(path.join(workspace, 'go.mod'), 'module fixture\n\ngo 1.25\n');
-  fs.writeFileSync(path.join(workspace, 'main.go'), 'package main\nfunc Twice(x int) int { return x * 2 }\n');
+  if (testFile === 'vscode-rounds-integration.cjs') {
+    fs.writeFileSync(path.join(workspace, '.intentlens-rounds-fixture'), '');
+    fs.writeFileSync(path.join(workspace, 'main.go'), 'package p\nfunc Twice(n int) int { return n }\n');
+  } else {
+    fs.writeFileSync(path.join(workspace, 'main.go'), 'package main\nfunc Twice(x int) int { return x * 2 }\n');
+  }
 
   const resultFile = path.join(temp, 'result.json');
   await runTests({
     version: process.env.VSCODE_TEST_VERSION || 'stable',
     extensionDevelopmentPath,
-    extensionTestsPath,
+    extensionTestsPath: path.join(__dirname, testFile),
     extensionTestsEnv: {
       INTENTLENS_TEST_RESULT: resultFile,
       XDG_CONFIG_HOME: configHome,
@@ -48,10 +59,8 @@ async function main() {
   const result = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
   assert.equal(result.result, 'PASS', JSON.stringify(result));
   assert.equal(result.model_calls, 0);
-  assert.equal(result.exercise_execution, false);
   console.log(JSON.stringify(result, null, 2));
-
-  await runUntrusted(extensionDevelopmentPath);
+  return result;
 }
 
 // Restricted mode: launched WITHOUT --disable-workspace-trust. A user-level
