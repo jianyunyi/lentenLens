@@ -77,6 +77,19 @@ jobs:
         run: go test ./...
       - name: Go vet
         run: go vet ./...
+      - name: Install staticcheck (Windows)
+        if: runner.os == 'Windows'
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.6.1
+      - name: Run staticcheck (Windows)
+        if: runner.os == 'Windows'
+        run: staticcheck ./...
+      - name: Windows CLI smoke
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go build -trimpath -o bin/intentlens.exe ./cmd/intentlens
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/smoke.ps1 -WorkDirectory $env:RUNNER_TEMP
       - name: Workspace indexing performance check
         shell: bash
         run: |
@@ -107,6 +120,8 @@ jobs:
       - name: Offline preflight tests
         working-directory: extension
         run: node --test ../scripts/preflight.test.cjs
+      - name: Round history smoke test
+        run: node --test scripts/soak.test.cjs
       - name: Generate coverage report (Ubuntu)
         if: runner.os == 'Linux'
         run: |

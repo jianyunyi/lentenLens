@@ -40,6 +40,14 @@ jobs:
       - name: Go tests (Windows junction may not skip)
         run: node scripts/ci-go-tests.cjs go-tests.jsonl
       - run: go vet ./...
+      - name: Windows staticcheck
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.6.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          staticcheck ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: go build ./...
       - name: Call-path acceptance (Linux)
         if: runner.os == 'Linux'
