@@ -6,7 +6,6 @@ package windows
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"intentlens/internal/noisolation"
@@ -87,28 +86,4 @@ func isRunningAsAdmin() bool {
 	// TODO: Use syscall.GetCurrentProcessToken() and CheckTokenMembership
 	// to verify membership in Administrators group
 	return true
-}
-
-// filteredEnvironment returns a filtered environment for Windows.
-func (s *Sandbox) filteredEnvironment() []string {
-	// Whitelist essential variables for Go test execution
-	whitelist := map[string]bool{
-		"PATH":        true,
-		"TEMP":        true,
-		"TMP":         true,
-		"USERPROFILE": true,
-		"GOARCH":      true,
-		"GOOS":        true,
-		"GOROOT":      true,
-		"GOPATH":      true,
-		"GOTMPDIR":    true,
-	}
-
-	// Add user-specified allowed variables
-	for _, v := range s.cfg.AllowedEnvVars {
-		whitelist[strings.ToUpper(v)] = true
-	}
-
-	// TODO: Construct new environment slice with only allowed variables
-	return []string{}
 }

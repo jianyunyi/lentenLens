@@ -35,6 +35,20 @@ function run(binary, iterations) {
       return n + bytes.length;
     }, 0);
   }
+  function listRounds() {
+    const items = [];
+    let cursor = '';
+    for (;;) {
+      const request = { limit: 50 };
+      if (cursor) request.cursor = cursor;
+      const page = cli('rounds', request);
+      if (!page || !Array.isArray(page.items)) throw new Error('invalid rounds page');
+      items.push(...page.items);
+      if (!page.next_cursor) return items;
+      if (page.next_cursor === cursor) throw new Error('rounds cursor did not advance');
+      cursor = page.next_cursor;
+    }
+  }
   try {
     fs.writeFileSync(path.join(root, 'main.go'), 'package p\nfunc F() int { return 0 }\n');
     fs.writeFileSync(path.join(root, '.env'), 'PRIVATE_SOAK_SENTINEL');
@@ -43,13 +57,18 @@ function run(binary, iterations) {
       cli('start', { session });
       fs.writeFileSync(path.join(root, 'main.go'), `package p\nfunc F() int { return ${i + 1} }\n`);
       const round = cli('stop', { session });
-      if (round.changes.length !== 1 || round.changes[0].path !== 'main.go') throw new Error('incorrect round changes');
+      if (round.change_count !== 1 || round.modified_count !== 1) throw new Error('incorrect stop receipt counts');
+      const detail = cli('round-detail', { round_id: round.id, limit: 50 });
+      if (detail.id !== round.id || !Array.isArray(detail.changes) || detail.changes.length !== 1 ||
+          detail.changes[0].path !== 'main.go' || detail.changes[0].kind !== 'modified' || detail.next_cursor) {
+        throw new Error('incorrect round detail changes');
+      }
       const index = cli('index');
       if (index.functions.length !== 1) throw new Error('incorrect index');
       const inspection = cli('inspect', { file: 'main.go', line: 2 });
       if (inspection.function.name !== 'F') throw new Error('incorrect inspection');
-      const rounds = cli('rounds');
-      if (rounds.length !== i + 1) throw new Error('history lost or duplicated');
+      const rounds = listRounds();
+      if (rounds.length !== i + 1 || !rounds.some(item => item.id === round.id)) throw new Error('history lost or duplicated');
     }
     const latency = {};
     for (const [command, values] of Object.entries(samples)) {
