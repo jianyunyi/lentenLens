@@ -2,7 +2,7 @@
 
 ### Fixed
 - Updated the soak test to check `stop` counts, verify changes with `round-detail`, and follow `next_cursor` through the full round history.
-- Removed an unused Windows sandbox helper and added `staticcheck` to Windows CI.
+- Fixed the Windows smoke test so it rejects empty round histories and checks the modified file. Windows CI now runs this test and `staticcheck` after removal of an unused sandbox helper.
 - Updated the extension's coverage tool to `c8` 12.0.0 and refreshed the lockfile with overrides for `glob`, `minimatch`, and `cross-spawn`.
 
 ## [0.7.1] - 2026-11-16
